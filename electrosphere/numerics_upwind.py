@@ -3,13 +3,12 @@ numerics_upwind.py -- first-order UPWIND advection, as a drop-in alternative to
 the cubic-spline semi-Lagrangian advection in electrosphere/numerics.py.
 
 The spline scheme is O(dx^4) and essentially free of numerical diffusion.
-The momentum scheme of Prakapenia and Vereshchagin (2024) is first-order
-upwind on a coarse grid (dp_par ~ 4), whose leading truncation error is a
-diffusion term D = (1/2)|a|dx. This module runs the same physics with that
-low-order scheme, so that the effect of numerical diffusion can be measured.
+First-order upwind has a leading truncation error that acts as a diffusion
+term D = (1/2)|a|dx. This module runs the same physics with that low-order
+scheme, so that the effect of numerical diffusion can be measured.
 
 Upwind diffusion vanishes as dx -> 0, so a fine-grid upwind run should approach
-the spline result, while a coarse-grid run (dp ~ 4) should show the diffusive
+the spline result, while a coarse-grid run should show the diffusive
 enhancement. An effect that grows as the grid is coarsened and vanishes as it
 is refined is a numerical artefact.
 
@@ -89,10 +88,8 @@ def p_advect_upwind(F, E, dp, sign, dt, xp=_cp):
     return F - c * diff
 
 
-# ----------------------------------------------------------------------------
 # numpy self-test: advection should translate at the right speed AND broaden
 # (the upwind numerical diffusion). Run:  python numerics_upwind.py
-# ----------------------------------------------------------------------------
 if __name__ == "__main__":
     import numpy as np
 
@@ -102,7 +99,7 @@ if __name__ == "__main__":
         var = (prof * (x - mean) ** 2).sum() / m0
         return m0, mean, var
 
-    # ---- z-advection test: bath BC, single momentum cell with v_z = +0.5 ----
+    # z-advection test, bath boundary, single momentum cell with v_z = +0.5
     Nz, Np, Npp = 400, 1, 1
     z = np.linspace(0, 40, Nz)
     dz = z[1] - z[0]
@@ -117,12 +114,12 @@ if __name__ == "__main__":
     m0_1, mean1, var1 = moments(F[:, 0, 0], z)
     # each call advances v_z*dt/2; over `steps` calls => distance v_z*dt/2*steps
     expect = 0.5 * 0.5 * dt * steps
-    print("[z-advect] v_z=+0.5, %d half-steps" % steps)
-    print("  peak moved: %.3f   (expected ~%.3f)" % (mean1 - mean0, expect))
-    print("  variance:   %.3f -> %.3f   (grew = upwind diffusion, good)" % (var0, var1))
-    print("  mass:       %.4f -> %.4f   (~conserved away from boundaries)" % (m0_0, m0_1))
+    print("z-advection, v_z = +0.5, %d half-steps" % steps)
+    print("  peak shift = %.3f, expected %.3f" % (mean1 - mean0, expect))
+    print("  variance = %.3f -> %.3f" % (var0, var1))
+    print("  mass = %.4f -> %.4f" % (m0_0, m0_1))
 
-    # ---- p-advection test: positrons (sign=+1) in E>0 should drift to +p_z ----
+    # p-advection test, positrons (sign=+1) in E>0 should drift to +p_z
     Nz, Np, Npp = 1, 400, 1
     p = np.linspace(-60, 60, Np)
     dp = p[1] - p[0]
@@ -133,14 +130,13 @@ if __name__ == "__main__":
         G = p_advect_upwind(G, E, dp, sign=+1.0, dt=dt, xp=np)
     _, pmean1, pvar1 = moments(G[0, :, 0], p)
     expect_p = 1.0 * 10.0 * dt * 2000             # a = sign*E, full step
-    print("\n[p-advect] positrons, E=+10, 2000 full steps")
-    print("  peak moved in p_z: %+.2f  (expected ~%+.2f, i.e. accelerated +)" % (pmean1 - pmean0, expect_p))
-    print("  variance: %.2f -> %.2f  (grew = upwind diffusion)" % (pvar0, pvar1))
+    print("\np-advection, positrons, E = +10, 2000 full steps")
+    print("  peak shift in p_z = %+.2f, expected %+.2f" % (pmean1 - pmean0, expect_p))
+    print("  variance = %.2f -> %.2f" % (pvar0, pvar1))
 
     # electrons (sign=-1) in same E>0 should drift to -p_z
     G = np.exp(-((p - 0.0) ** 2) / 8.0)[None, :, None].copy()
     for _ in range(2000):
         G = p_advect_upwind(G, E, dp, sign=-1.0, dt=dt, xp=np)
     _, emean1, _ = moments(G[0, :, 0], p)
-    print("  electrons drift in p_z: %+.2f  (expected negative)" % (emean1 - pmean0))
-    print("\nIf peaks move the right way and variances grow, the scheme is correct.")
+    print("  electron shift in p_z = %+.2f, expected negative" % (emean1 - pmean0))

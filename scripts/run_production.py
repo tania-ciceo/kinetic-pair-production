@@ -2,21 +2,11 @@
 """
 run_production.py -- production runs that save the data for every figure.
 
-Drop-in replacement for scripts/run_stage1.py with the same physics flags.
-The difference is what it keeps.
-
-run_stage1.py copies the full 6-D distributions into RAM at every snapshot
-(about 0.5 GB each at the production grid, three times that at z_max = 120)
-and then saves only the last one. Everything that varies in time, such as the
-positron density at successive times or the energy flux profile, is lost.
-
-This script keeps no full snapshots in memory. At every snapshot it reduces
-the distributions on the GPU to small profiles, appends them to the history,
-and checkpoints the history to disk, so a pod that dies mid-run loses at most
-one snapshot interval. The output file uses the same keys as the reduced files
-the figure code already reads, plus the time series.
-
-Place it in scripts/ next to run_stage1.py.
+It takes the same physics flags as scripts/run_stage1.py but keeps no full
+snapshots in memory. At every snapshot it reduces the distributions on the
+GPU to small profiles, appends them to the history, and checkpoints the
+history to disk, so a run that stops midway loses at most one snapshot
+interval. The output holds the reduced profiles and their time series.
 
     # 1. seconds, checks the whole pipeline on a tiny grid
     python scripts/run_production.py --smoke
@@ -25,7 +15,7 @@ Place it in scripts/ next to run_stage1.py.
     python scripts/run_production.py --T 3 --zmax 120 --Nz 1536 --Np 512 \\
         --Np_perp 128 --estimate 200
 
-    # 3. the real thing
+    # 3. a production run
     nohup python scripts/run_production.py --T 3 --zmax 120 --Nz 1536 \\
         --Np 512 --Np_perp 128 --seed_outflow > run_T3.log 2>&1 &
 """
@@ -48,15 +38,15 @@ sys.path.insert(0, HERE)
 
 M_E_MEV = 0.5109989461
 M_E_ERG = 8.1871057769e-7
-N_EPS = 160            # energy bins, same as reduce_runs.py
-EPS_MAX = 60.0         # same as reduce_runs.py
+N_EPS = 160            # energy bins of the positron spectrum
+EPS_MAX = 60.0         # upper edge of the energy bins, m_e c^2
 Z_SLICES = (0.0, 0.25, 0.5, 1.0, 2.0)   # heights for the electron slices, lambda_C
-Z_CUT = 20.0
-Z_PLANES = (5.0, 10.0, 20.0)  # lambda_C, planes where the outgoing spectrum is recorded          # lambda_C, the creation beyond this is reported separately
+Z_CUT = 20.0                  # lambda_C, the creation beyond this is reported separately
+Z_PLANES = (5.0, 10.0, 20.0)  # lambda_C, planes where the outgoing spectrum is recorded
 
 
 def trap_w(x):
-    """Trapezoid weights, identical to reduce_runs.py and to the solver."""
+    """Trapezoid weights, identical to those of the solver."""
     x = np.asarray(x, float)
     if x.size == 1:
         return np.ones(1)
@@ -252,7 +242,7 @@ def save(path, sim, red, hist, args, final=True):
     last = hist['snaps'][-1]
     f_static_surf = red.fm_static_slices[0]
     out = dict(
-        # ---- same keys as the reduced files -----------------------------
+        # same keys as the reduced files
         z=bg.z, p=bg.p, p_perp=bg.p_perp, T=args.T, eps_F=args.eps_F / M_E_MEV,
         t=tt, rate=rate, peakE=np.array(hist['peakE']),
         E_snapshots=np.array(hist['E']), E_static=bg.E_static,
@@ -266,7 +256,7 @@ def save(path, sim, red, hist, args, final=True):
         fm_dev_surf=last['fm_slices'][0] - f_static_surf,
         fm_is_full=False,
         yield_total=float(_trapz(rate, tt)) if tt.size > 1 else 0.0,
-        # ---- time series, what the old pipeline could not produce -------
+        # time series
         n_plus_zt=stack('n_plus_z'), e_plus_zt=stack('e_plus_z'),
         L_zt=stack('L_plus_z'), L_z=last['L_plus_z'],
         n_minus_dev_zt=stack('n_minus_dev_z'), e_minus_dev_zt=stack('e_minus_dev_z'),
@@ -275,7 +265,7 @@ def save(path, sim, red, hist, args, final=True):
         exit_spectrum_t=stack('exit_spectrum'), exit_spectrum=last['exit_spectrum'],
         plane_spectra_t=stack('plane_spectra'), z_planes=np.array(red.z_planes),
         eps_exit_t=stack('eps_exit'),
-        # luminosity three ways, so the paper can state which one it uses
+        # luminosity, computed in three ways
         N_wall_t=sim.PRE * stack('wall_flux_n'),               # s^-1
         L_wall_t=sim.PRE * M_E_ERG * stack('wall_flux_e'),     # erg/s, through z_max
         L_inbox_t=stack('mean_eps') * M_E_ERG * rate,          # erg/s, in-box mean x rate
@@ -313,7 +303,7 @@ def main():
     from electrosphere import Simulation
 
     cfg = config_from(args)
-    print('=== run_production:', json.dumps(vars(args)), flush=True)
+    print('parameters =', json.dumps(vars(args)), flush=True)
     sim = Simulation(cfg)
     if args.collisions:
         from electrosphere.collisions import make_rta_collision
@@ -331,7 +321,7 @@ def main():
         hist['snaps'].append(red.snapshot(sim.d_F_plus, sim.d_F_minus,
                                            sim.d_E, sim.d_g_pz))
 
-    # ---- timing estimate ----------------------------------------------
+    # timing estimate
     if args.estimate:
         sim.step()                          # first step compiles the kernels
         cp.cuda.Device().synchronize()
@@ -349,7 +339,7 @@ def main():
         print(f'  GPU memory in use {(total-free)/2**30:.1f} of {total/2**30:.1f} GB')
         return
 
-    # ---- the run, same snapshot logic as Simulation.run ---------------
+    # the run, same snapshot logic as Simulation.run
     t0 = time.time()
     record()
     t_next = sim.t
@@ -359,9 +349,9 @@ def main():
             record()
             t_next = sim.t
             el = time.time() - t0
-            print(f'  t = {sim.t:7.3f}/{args.t_end:g}  rate = {hist["rate"][-1]:.3e} s^-1  '
-                  f'peakE = {hist["peakE"][-1]:.2f}  elapsed {el/60:.1f} min  '
-                  f'eta {el/sim.t*(args.t_end-sim.t)/60:.1f} min', flush=True)
+            print(f'  t = {sim.t:7.3f} of {args.t_end:g}, rate = {hist["rate"][-1]:.3e} s^-1, '
+                  f'peak |E|/E_c = {hist["peakE"][-1]:.2f}, elapsed = {el/60:.1f} min, '
+                  f'remaining = {el/sim.t*(args.t_end-sim.t)/60:.1f} min', flush=True)
             try:
                 save(args.out, sim, red, hist, args, final=False)
             except Exception:
@@ -379,24 +369,24 @@ def main():
 
     r = np.array(hist['rate'])
     d = np.load(args.out)
-    print('\n==================== summary ====================')
-    print(f'  rate   t=0 {r[0]:.3e}   t_end {r[-1]:.3e}  s^-1')
-    print(f'  peak |E|/Ec  {hist["peakE"][0]:.3f} -> {hist["peakE"][-1]:.3f}')
-    print(f'  <eps+> in box {float(d["mean_eps"]):.2f}   escaping '
-          f'{float(d["eps_exit_t"][-1]):.2f}  m_e')
-    print(f'  luminosity at t_end:  wall {float(d["L_wall_t"][-1]):.2e}   '
-          f'in-box x rate {float(d["L_inbox_t"][-1]):.2e}   '
-          f'exit x rate {float(d["L_exit_t"][-1]):.2e}  erg/s')
+    print()
+    print(f'  rate at t = 0 = {r[0]:.3e} s^-1')
+    print(f'  rate at t_end = {r[-1]:.3e} s^-1')
+    print(f'  peak |E|/E_c = {hist["peakE"][0]:.3f} at t = 0, {hist["peakE"][-1]:.3f} at t_end')
+    print(f'  mean positron energy in the box = {float(d["mean_eps"]):.2f} m_e')
+    print(f'  mean energy of the escaping positrons = {float(d["eps_exit_t"][-1]):.2f} m_e')
+    print(f'  luminosity at t_end through the outer wall = {float(d["L_wall_t"][-1]):.2e} erg/s')
+    print(f'  luminosity at t_end from the in-box mean energy = {float(d["L_inbox_t"][-1]):.2e} erg/s')
+    print(f'  luminosity at t_end from the exit mean energy = {float(d["L_exit_t"][-1]):.2e} erg/s')
     ro = d['rate_outer_t']
-    print(f'  made beyond z = {Z_CUT:g}:  t=0 {ro[0]/r[0]:.1%}   t_end {ro[-1]/r[-1]:.1%} of the rate')
+    print(f'  share of the rate made beyond z = {Z_CUT:g} = {ro[0]/r[0]:.1%} at t = 0, {ro[-1]/r[-1]:.1%} at t_end')
     zz = d['z']
     m = zz < Z_CUT
     act = _trapz(d['rate_z_t'][-1][m], zz[m])
     eon = _trapz(d['rate_z_eonly_t'][-1][m], zz[m])
-    print(f'  positron blocking at t_end removes {1 - act / eon:.1%} of the z < {Z_CUT:g} rate')
-    print(f'  field at z = {Z_CUT:g} and at the outer wall, t_end:  '
-          f'{hist["E"][-1][np.argmin(np.abs(red.z - Z_CUT))]:+.3f}  {hist["E"][-1][-2]:+.3f} E_c')
-    print('=================================================', flush=True)
+    print(f'  share of the z < {Z_CUT:g} rate removed by positron blocking at t_end = {1 - act / eon:.1%}')
+    print(f'  E/E_c at t_end = {hist["E"][-1][np.argmin(np.abs(red.z - Z_CUT))]:+.3f} at z = {Z_CUT:g}, '
+          f'{hist["E"][-1][-2]:+.3f} at the outer wall', flush=True)
 
     if args.smoke:
         smoke_checks(args.out)
@@ -406,7 +396,7 @@ def smoke_checks(path):
     d = np.load(path)
     res = []
     def check(name, ok):
-        res.append(bool(ok)); print(f'  {"PASS" if ok else "FAIL"}  {name}')
+        res.append(bool(ok)); print(f'  {"passed" if ok else "failed"}  {name}')
     print('\nsmoke checks')
     check('file complete', bool(d['complete']))
     check('every array finite', all(np.all(np.isfinite(d[k])) for k in d.files
@@ -426,10 +416,10 @@ def smoke_checks(path):
     check('plane spectra recorded with the right shape',
           d['plane_spectra_t'].shape[0] == d['t'].size
           and d['plane_spectra_t'].shape[1] == d['z_planes'].size)
-    check('reduced keys present for all_figures.py',
+    check('reduced keys present',
           all(k in d.files for k in ('fm_dev_surf', 'spectrum', 'n_plus_zt', 'L_z')))
-    print(f'\n  {sum(res)} of {len(res)} passed'
-          + ('' if all(res) else '  -- do NOT start the production runs'))
+    print(f'\n  {sum(res)} of {len(res)} checks passed'
+          + ('' if all(res) else ', do not start the production runs'))
 
 
 if __name__ == '__main__':

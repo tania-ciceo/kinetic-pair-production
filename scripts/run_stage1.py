@@ -1,5 +1,6 @@
 """
-Stage 1: reproduce Prakapenia & Vereshchagin 2024 pair luminosity.
+Single run with full diagnostics, compared with the rates and luminosities
+tabulated by Prakapenia & Vereshchagin (2024).
 
 Saves the .npz before the summary and plots, prints a rate summary that needs
 no external module, and does not let an error in the diagnostics or plotting
@@ -65,12 +66,12 @@ def main():
                     help='numerical p_z-diffusion coeff per step (try 1e-3..1e-2)')
     ap.add_argument('--source_boost', type=float, default=1.0,
                     help='diagnostic: multiply the Schwinger pair-creation rate by this '
-                         'factor (e.g. 28 to mimic the numerically enhanced rate). Tests '
+                         'factor (e.g. 28). Tests '
                          'whether a higher rate drives field inflation in the spline scheme.')
     ap.add_argument('--scheme_z',   choices=['spline', 'upwind'], default='spline',
                     help="z-advection: 'spline' (diffusion-free, default) or 'upwind'")
     ap.add_argument('--scheme_p',   choices=['spline', 'upwind'], default='spline',
-                    help="p_z-advection: 'spline' (default) or 'upwind' (the scheme class of Prakapenia & Vereshchagin 2024)")
+                    help="p_z-advection: 'spline' (default) or 'upwind' (first-order, diffusive)")
     ap.add_argument('--scheme',     choices=['spline', 'upwind'], default=None,
                     help='set BOTH scheme_z and scheme_p at once (overrides them)')
     ap.add_argument('--collisions', action='store_true',
@@ -79,7 +80,7 @@ def main():
                          '-> 0); tau(z) is density-dependent, from n_e(z)')
     ap.add_argument('--tau_scale',  type=float, default=1.0,
                     help='scale tau (1.0 = physical Thomson estimate; <1 stronger, '
-                         '>1 weaker collisions). ~0.44 reproduces the paper tau(surface)~1.1; '
+                         '>1 weaker collisions). ~0.44 gives tau(surface)~1.1; '
                          'use e.g. 0.15/0.44/1.3 for the tau-scan.')
     ap.add_argument('--out',        default='run_T3_z40.npz')
     args = ap.parse_args()
@@ -97,7 +98,7 @@ def main():
         scheme_p=(args.scheme or args.scheme_p),
     )
 
-    print(f'=== Stage 1: T={args.T} m_e, eps_F={args.eps_F} MeV, '
+    print(f'run, T = {args.T} m_e, eps_F = {args.eps_F} MeV, '
           f'Nz={args.Nz}, Np={args.Np}, Np_perp={args.Np_perp}, '
           f'zmax={args.zmax}, clamp={not args.no_clamp}, '
           f'full_vz={not args.reduced_vz}, '
@@ -106,7 +107,7 @@ def main():
           f'scheme_z={args.scheme or args.scheme_z}, '
           f'scheme_p={args.scheme or args.scheme_p}, '
           f'nu_z={args.nu_z}, nu_p={args.nu_p}, source_boost={args.source_boost}, '
-          f'collisions={args.collisions}, tau_scale={args.tau_scale} ===', flush=True)
+          f'collisions={args.collisions}, tau_scale={args.tau_scale}', flush=True)
 
     t0 = time.time()
     sim = Simulation(cfg)
@@ -121,13 +122,13 @@ def main():
         sim.collision_op = make_rta_collision(sim, tau_scale=args.tau_scale)
 
     sim.run(t_end=args.t_end, snap_dt=args.snap_dt)
-    print(f'\n  Wall time: {time.time()-t0:.1f} s ({(time.time()-t0)/60:.2f} min)', flush=True)
+    print(f'\n  wall time = {time.time()-t0:.1f} s = {(time.time()-t0)/60:.2f} min', flush=True)
 
-    # ---------- SAVE FIRST (nothing below can lose the data) ----------
+    # save first, so that nothing below can lose the data
     if args.out:
         try:
             h, bg = sim.history, sim.bg
-            print(f'  saving {args.out} ...', flush=True)
+            print(f'  saving {args.out}', flush=True)
             # Save only the FINAL distribution snapshot (all the profile analysis
             # ever uses). Shape (1,Nz,Np,Npp) so scripts that take [-1] still work.
             # This keeps the file ~60 MB instead of ~3 GB.
@@ -146,31 +147,30 @@ def main():
             )
             print(f'  saved {args.out}', flush=True)
         except Exception:
-            print('  Error: save failed:'); traceback.print_exc()
+            print('  saving failed'); traceback.print_exc()
 
-    # ---------- built-in summary (no external deps) ----------
+    # built-in summary, no external dependencies
     r = np.array(sim.history.rate)
-    print('\n==================== summary ====================')
-    print(f'  init  dN/dt = {r[0]:.3e} s^-1')
+    print()
+    print(f'  initial dN/dt = {r[0]:.3e} s^-1')
     print(f'  final dN/dt = {r[-1]:.3e} s^-1')
-    print(f'  mean  dN/dt = {r.mean():.3e} s^-1')
-    print(f'  peak |E|/Ec : {sim.history.peakE[0]:.2f} -> {sim.history.peakE[-1]:.2f}')
+    print(f'  mean dN/dt = {r.mean():.3e} s^-1')
+    print(f'  peak |E|/E_c = {sim.history.peakE[0]:.2f} at t = 0, {sim.history.peakE[-1]:.2f} at the end')
     if args.collisions:
-        print(f'  collisions  : ON  (tau_scale={args.tau_scale:g})')
+        print(f'  collisions on, tau_scale = {args.tau_scale:g}')
     ref = PRAKAPENIA_2024.get(args.T)
     if ref:
-        print(f'  paper Table 1 (T={args.T}): N_dot = {ref[0]:.1e} s^-1, L = {ref[1]:.1e} erg/s')
-        print(f'  final / paper N_dot = {r[-1]/ref[0]:.3f}   '
-              f'({ref[0]/r[-1]:.1f}x below target)')
-    print('=================================================', flush=True)
+        print(f'  PV2024 dN/dt at T = {args.T} = {ref[0]:.1e} s^-1')
+        print(f'  PV2024 pair luminosity at T = {args.T} = {ref[1]:.1e} erg/s')
+        print(f'  final dN/dt / PV2024 = {r[-1]/ref[0]:.3f}', flush=True)
 
-    # ---------- optional diagnostics (never fatal) ----------
+    # optional diagnostics, never fatal
     try:
         from electrosphere import diagnostics
         diagnostics.summary(sim.history, sim.bg.z, sim.bg.p, sim.bg.p_perp,
                             sim.bg.E_static, Prakapenia_ref=ref)
     except Exception:
-        print('  (diagnostics.summary skipped -- error below, not fatal:)')
+        print('  diagnostics.summary skipped because of the error below')
         traceback.print_exc()
 
     try:
@@ -178,7 +178,7 @@ def main():
         diagnostics.make_plots(sim.history, sim.bg.z, sim.bg.p, sim.bg.p_perp,
                                sim.bg.E_static, outdir=f'./plots_T{args.T:.1f}', T=args.T)
     except Exception as e:
-        print(f'  (plots skipped: {e})')
+        print(f'  plots skipped, {e}')
 
 
 if __name__ == '__main__':

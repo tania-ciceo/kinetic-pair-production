@@ -1,0 +1,13 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+type: software
+title: "kinetic-pair-production"
+abstract: "Relativistic Vlasov–Ampère solver with Schwinger pair creation and Pauli blocking, used for the electrosphere of bare strange stars."
+authors:
+  - family-names: "Ciceo"
+    given-names: "Tania-Flavia"
+    affiliation: "Babeș-Bolyai University"
+    # orcid: "https://orcid.org/0000-0000-0000-0000"
+version: "1.0.0"
+license: MIT
+repository-code: "https://github.com/tania-ciceo/kinetic-pair-production"

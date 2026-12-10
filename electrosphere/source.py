@@ -3,10 +3,10 @@ Schwinger source for the electrosphere kinetic equation.
 
 Pair-production rate density (Prakapenia & Vereshchagin 2023, eq. 14):
 
-    W(E) = (E / pi^2) * integral_0^inf dp p
+    W(E) = (E / 2 pi^2) * integral_0^inf dp p
                * |log(1 - exp(-pi*(p^2+1)/E))|
 
-No thermal coth factor — temperature enters only through the Pauli
+No thermal coth factor. Temperature enters only through the Pauli
 blocking factor (1 - f_+ - f_-) applied separately in apply_source.
 
 W depends only on E (not z or T), so the table is computed once and
@@ -84,5 +84,5 @@ def build_source_table(bg: Background, N_E: int = 64,
     for k in range(N_E):
         W_1d[k] = _W_local(E_grid[k])
 
-    W = np.tile(W_1d, (Nz, 1))   # shape (Nz, N_E) — same row for every z
+    W = np.tile(W_1d, (Nz, 1))   # shape (Nz, N_E), the same row for every z
     return E_grid, W, E_grid_log

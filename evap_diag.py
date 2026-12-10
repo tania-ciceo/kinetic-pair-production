@@ -24,7 +24,7 @@ Usage:
 import sys
 import numpy as np
 
-PV_TARGET = {1.5: None, 3.0: 3.0, 5.0: None, 7.0: 7.0, 9.0: None}
+PV24_FACTOR = {1.5: None, 3.0: 3.0, 5.0: None, 7.0: 7.0, 9.0: None}
 
 
 def trap_w(x):
@@ -72,15 +72,15 @@ def analyze(fn):
     w_z, w_pz, w_perp = trap_w(z), trap_w(p), trap_w(pp)
     vz = p[:, None] / np.sqrt(p[:, None]**2 + pp[None, :]**2 + 1.0)  # (Npz,Npp)
 
-    tgt = PV_TARGET.get(round(T, 1))
-    tgt_s = f"   [PV24 factor: x{tgt:.0f}]" if tgt else "   [PV24: no quoted factor]"
+    tgt = PV24_FACTOR.get(round(T, 1))
+    tgt_s = f", PV24 factor = {tgt:.0f}" if tgt else ""
 
-    print(f"\n================ {fn} ================")
+    print(f"\n{fn}")
     print(f"   T = {T:g} m_e,  eps_F = {epsF:.3f} m_e,  "
           f"Nz={z.size}, Np={p.size}, Npp={pp.size}, zmax={z[-1]:.0f}")
 
-    # ---- 1. field-energy history: the inflation tracker -----------------
-    print("\n--- FIELD ENERGY HISTORY  (electrostatic-energy inflation) ---")
+    # 1. field-energy history, the inflation tracker
+    print("\nfield energy history")
     Es, ts = d['E_snapshots'], d['t']
     E_final = E_static
     infl = float('nan')
@@ -94,21 +94,21 @@ def analyze(fn):
             print(f"   {ts[k]:6.2f} {ints[k]:11.4f} {ints[k]/i0:8.3f} "
                   f"{np.abs(Es[k]).max():9.3f} {oc:11.3f}")
         infl = ints[-1] / i0
-        print(f"   --> inflation factor (last/first) = {infl:.3f}{tgt_s}")
+        print(f"   inflation factor (last/first) = {infl:.3f}{tgt_s}")
         E_final = Es[-1]
     else:
-        print("   (no field snapshots saved)")
+        print("   no field snapshots saved")
 
-    # ---- 2. where the field grew ----------------------------------------
-    print("\n--- FINAL FIELD PROFILE vs STATIC  (E / E_c) ---")
+    # 2. where the field grew
+    print("\nstatic and final field, E/E_c")
     print(f"   {'z':>7} {'E_static':>10} {'E_final':>10} {'ratio':>8}")
     for j in slice_rows(z, [0, 1, 2, 5, 10, 15, 20, 30, z[-1] * 0.5, z[-1]]):
         es, ef = E_static[j], E_final[j]
         r = ef / es if abs(es) > 1e-9 else float('nan')
         print(f"   {z[j]:7.2f} {es:10.3f} {ef:10.3f} {r:8.2f}")
 
-    # ---- 3. electron evaporation signature ------------------------------
-    print("\n--- ELECTRON EVAPORATION SIGNATURE  (deviation F_- - F_-^(0)) ---")
+    # 3. electron evaporation signature
+    print("\nelectron deviation from the static sea, F_- - F_-^(0)")
     Fm = d['Fm_snapshots']
     n_dev = None
     if Fm.size:
@@ -121,33 +121,31 @@ def analyze(fn):
         tot = (n_dev * w_z).sum()
         tot_sb = (n_sb * w_z).sum()
         ne0 = (d['ne_static'] * w_z).sum() if 'ne_static' in d else float('nan')
-        print(f"   net electron-number change in box : {tot:+.4e}"
-              + (f"  ({100*tot/ne0:+.2f}% of static sea)" if ne0 == ne0 else ""))
-        print(f"      in supra-barrier states (H>=1) : {tot_sb:+.4e}")
-        print(f"   (evaporation -> supra-barrier depletes, net outward current > 0,")
-        print(f"    electrons re-accumulate at large z as the extended cloud)")
+        print(f"   net change of the electron number in the box = {tot:+.4e}"
+              + (f", {100*tot/ne0:+.2f}% of the static sea" if ne0 == ne0 else ""))
+        print(f"   change in supra-barrier states (H >= 1) = {tot_sb:+.4e}")
         print(f"\n   {'z':>7} {'dn_e':>12} {'Gamma_e(out)':>14} {'dn_suprabar':>13}")
         for j in slice_rows(z, [0, 0.5, 1, 2, 4, 7, 10, 15, 20, z[-1]]):
             print(f"   {z[j]:7.2f} {n_dev[j]:+12.3e} {g_dev[j]:+14.3e} {n_sb[j]:+13.3e}")
     else:
-        print("   (no electron snapshot saved)")
+        print("   no electron snapshot saved")
 
-    # ---- 4. positron outflow --------------------------------------------
-    print("\n--- POSITRON OUTFLOW ---")
+    # 4. positron outflow
+    print("\npositron outflow")
     Fp = d['Fp_snapshots']
     n_pos = None
     if Fp.size:
         fpos = Fp[-1] if Fp.ndim == 4 else Fp
         n_pos, g_pos = moments(fpos, vz, w_pz, pp, w_perp)
-        print(f"   total positrons in box : {(n_pos*w_z).sum():.4e}")
+        print(f"   total positrons in the box = {(n_pos*w_z).sum():.4e}")
         print(f"   {'z':>7} {'n_pos':>12} {'Gamma_pos(out)':>16}")
         for j in slice_rows(z, [0, 1, 2, 5, 10, 15, 20, z[-1]]):
             print(f"   {z[j]:7.2f} {n_pos[j]:12.3e} {g_pos[j]:+16.3e}")
     else:
-        print("   (no positron snapshot saved)")
+        print("   no positron snapshot saved")
 
-    # ---- 5. zmax boundary check -----------------------------------------
-    print("\n--- zmax BOUNDARY CHECK  (pile-up artifact?) ---")
+    # 5. outer boundary check
+    print("\nlast cells before z_max")
     hdr = f"   {'z':>8} {'E_final':>10}"
     if n_dev is not None:
         hdr += f" {'dn_e':>12}"
@@ -175,11 +173,10 @@ def main():
         except Exception as e:
             print(f"\nError in {fn}: {e}")
     if len(results) > 1:
-        print("\n\n==================== COMPARISON ====================")
+        print("\ninflation factor by file")
         print(f"   {'file':<28} {'inflation factor':>18}")
         for fn, v in results.items():
             print(f"   {fn:<28} {v:18.3f}")
-        print("   (symmetric IC ~ 1.0;  one-way outflow should rise toward PV24)")
     print()
 
 

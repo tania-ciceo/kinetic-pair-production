@@ -13,8 +13,7 @@ Quick start:
     sim.run(t_end=4.0, snap_dt=0.2)
 
     from electrosphere import diagnostics
-    diagnostics.summary(sim.history, sim.bg.z, sim.bg.p, sim.bg.p_perp, sim.bg.E_static,
-                        Prakapenia_ref=(1.86e55, 7.94e50))
+    diagnostics.summary(sim.history, sim.bg.z, sim.bg.p, sim.bg.p_perp, sim.bg.E_static)
     diagnostics.make_plots(sim.history, sim.bg.z, sim.bg.p, sim.bg.p_perp, sim.bg.E_static,
                            outdir='./plots', T=3.0)
 

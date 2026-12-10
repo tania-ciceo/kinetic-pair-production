@@ -7,14 +7,13 @@ try:
 except ImportError:
     cp = None
 
-# =============================================================================
 # Full-distribution formulation (Prakapenia & Vereshchagin 2024).
 #
 # The full electron distribution F_minus = F_-^(0) + dev is evolved, so that the
 # unbound (H>0) tail of the Fermi sea can stream outward and inflate the
 # electrosphere.
 #
-# Boundary conditions (Sec. 6 of the paper):
+# Boundary conditions:
 #   z = 0      : interior thermal bath.  Incoming characteristics (v_z>0 feet
 #                landing at z<0) carry the equilibrium distribution F_-^(0)(0).
 #   z = z_max  : free outflow.  Nothing is injected from above (high edge always
@@ -23,7 +22,6 @@ except ImportError:
 #
 # Advecting the full F_minus by the full field E includes the longitudinal
 # linear-response term, so no separate term is needed in p_advect.
-# =============================================================================
 
 cuda_source = """
 #define PI 3.14159265358979323846
@@ -115,7 +113,7 @@ __global__ void z_build_kernel(
 //                 equilibrium exactly -> NO evaporation, NO inflation)
 //   2 = bath    : inject f0_bath[j,k] = f^(0)(z=0, p_z, p_perp) (interior
 //                 reservoir; supplies the evaporating high-energy tail that
-//                 inflates the electrosphere -- the paper's mechanism)
+//                 inflates the electrosphere -- the mechanism of Prakapenia & Vereshchagin 2024)
 __global__ void z_eval_kernel(
     double* F_out, const double* v_z, double dz, double dt,
     const double* y_ws, const double* y2_ws, const double* f0_bath,
@@ -125,8 +123,8 @@ __global__ void z_eval_kernel(
     int k = blockIdx.y * blockDim.y + threadIdx.y;
 
     if (j < Np && k < Np_perp) {
-        // full v_z = p_z / sqrt(p_z^2 + p_perp^2 + 1): now depends on p_perp too,
-        // so each (j,k) cell streams at its own correct speed (paper Eq. 19).
+        // full v_z = p_z / sqrt(p_z^2 + p_perp^2 + 1): depends on p_perp too,
+        // so each (j,k) cell streams at its own speed (Prakapenia & Vereshchagin 2024, Eq. 19).
         double shift = v_z[j * Np_perp + k] * 0.5 * dt;
         double zmax = dz * (Nz - 1);
 
@@ -190,7 +188,7 @@ __global__ void p_advect_kernel(
 }
 
 // Schwinger source with Pauli blocking using the full distributions.
-//   block = 1 - F_+ - F_-   (F_- is the full electron occupation now)
+//   block = 1 - F_+ - F_-   (F_- is the full electron occupation)
 __global__ void apply_source_kernel(
     double* F_plus, double* F_minus,
     const double* E, double dt, const double* p_perp_grid, const double* g_pz,
@@ -248,7 +246,7 @@ def z_advect_cupy(F, F_out, v_z, dz, dt, bc_mode, f0_bath, y_ws, y2_ws, u_ws, ou
         1 = specular (reflecting wall; preserves symmetric equilibrium -> no inflation)
         2 = bath     (interior reservoir injects f^(0)(0); drives evaporation/inflation)
     f0_bath is the (Np,Np_perp) equilibrium slice f^(0)(z=0,p_z,p_perp).
-    `out_ws` is unused now (kept for call-site compatibility)."""
+    `out_ws` is unused (kept for call-site compatibility)."""
     Nz, Np, Np_perp = F.shape
     block = (16, 16)
     grid = ((Np + 15) // 16, (Np_perp + 15) // 16)
@@ -272,21 +270,11 @@ def p_advect_cupy(F, F_out, E, dp, sign, dt, y_ws, y2_ws, u_ws, out_ws):
     ))
 
 
-#def apply_source_cupy(F_plus, F_minus, E, dt, p_perp_grid, g_pz, T):
- #   """Schwinger source + Pauli blocking on the full distributions."""
-  #  Nz, Np, Np_perp = F_plus.shape
-   # block = (8, 8, 8)
-    #grid = ((Nz + 7) // 8, (Np + 7) // 8, (Np_perp + 7) // 8)
-    #apply_source_kernel(grid, block, (
-      #  F_plus, F_minus, E, dt, p_perp_grid, g_pz, float(T),
-        #Nz, Np, Np_perp
-    #))
-
 def apply_source_cupy(F_plus, F_minus, E, dt, p_perp_grid, g_pz, T, boost=1.0):
     """Schwinger source + Pauli blocking on the full distributions.
 
-    boost: diagnostic multiplier on the pair-creation rate (default 1.0 = physical,
-    reproduces the original source EXACTLY).  The source is sub-stepped boost-fold
+    boost: diagnostic multiplier on the pair-creation rate (default 1.0, the
+    physical source).  The source is sub-stepped boost-fold
     within the step, so the Pauli block (1 - f_+ - f_-) is re-evaluated between
     sub-steps and never overshoots, no matter how large boost is.  Used to test
     whether a higher pair rate, such as the one reported by Prakapenia and
@@ -305,7 +293,7 @@ def apply_source_cupy(F_plus, F_minus, E, dt, p_perp_grid, g_pz, T, boost=1.0):
 def compute_current_cupy(F_plus, F_minus, F_minus_static, v_z, w_pz, w_perp, p_perp_grid):
     """j_z(z) = (1/2pi^2) integral v_z (F_+ - dev) d^3p,  dev = F_- - F_-^(0).
 
-    v_z is now the FULL 2-D velocity v_z(p_z, p_perp) = p_z/sqrt(p_z^2+p_perp^2+1),
+    v_z is the full 2-D velocity v_z(p_z, p_perp) = p_z/sqrt(p_z^2+p_perp^2+1),
     so the Ampere current uses the same physical velocity as the z-advection.
 
     Adding F_minus_static back means the *static* Fermi sea contributes its
@@ -325,12 +313,10 @@ def source_induced_current_cupy(E, F_plus, F_minus, p_perp_grid, w_perp, j0=None
     Second term on the right-hand side of dE/dt in Prakapenia & Vereshchagin
     2024 eq 19.  Same logarithmic factor and Pauli blocking as the source
     kernel, evaluated at p_z = 0 via the delta function, multiplied by
-    sign(E).  Missing from the original kinetic-current-only Ampere update.
+    sign(E).
 
-    NOTE.  Its sign in dE/dt is opposite to inflation (the ln factor is
-    negative).  It is included for fidelity to the paper, not as a
-    field-inflation driver.  The actual rate gap may need other diagnostics
-    in addition; see notes."""
+    Its sign in dE/dt is opposite to that of the field inflation (the ln
+    factor is negative), so it screens the field rather than drive it."""
     absE = cp.abs(E)
     absE_safe = cp.where(absE > 1e-12, absE, 1.0)
 

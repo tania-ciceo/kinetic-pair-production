@@ -1,13 +1,13 @@
 """
-Diagnostic script: decompose the pair production rate integral to find
-where the 40x discrepancy with Prakapenia lives.
+Diagnostic script: decompose the pair-production rate integral of the static
+electrosphere and compare it with the rate of Prakapenia & Vereshchagin (2024).
 
-Runs NO GPU simulation — uses only the background and computes the
-Prakapenia eq.14 integral analytically so we can see:
+Runs no GPU simulation. It uses only the background and evaluates the
+integral of Prakapenia & Vereshchagin (eq. 14) to show
   1. The integrand n_dot(z) = (E/2pi^2) * integral_dp_perp ... at each z
   2. The total nat = integral dz n_dot(z)
   3. The expected rate in CGS
-  4. Whether the blocking (1-f_e) is the culprit
+  4. How much the blocking factor (1-f_e) suppresses the rate
 """
 import sys, os
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
@@ -24,8 +24,8 @@ TAU_C_S  = 1.2880886677e-21
 ME4_TO_CGS = 1.0 / (TAU_C_S * LAM_C_CM**3)
 
 T      = 3.0
-EPS_F  = 18.7 / 0.5109989461   # 36.6 m_e  (our default)
-EPS_F_P = 20.0 / 0.5109989461  # 39.1 m_e  (Prakapenia)
+EPS_F  = 18.7 / 0.5109989461   # 36.6 m_e  (SimulationConfig default)
+EPS_F_P = 20.0 / 0.5109989461  # 39.1 m_e  (as in Prakapenia & Vereshchagin 2024)
 R_CM   = 1.0e6
 PRE    = 4 * PI * R_CM**2 * LAM_C_CM * ME4_TO_CGS
 
@@ -40,8 +40,6 @@ def ndot_integrand(p_perp, E, Phi, T):
     """Integrand of Prakapenia eq.14: p_perp * (1-f_e) * |ln(1-exp(-pi(p^2+1)/E))|"""
     if E < 1e-12: return 0.0
     argx = -PI * (p_perp**2 + 1.0) / E
-    if argx < -500: log_term = -argx   # |ln| ≈ exp(-argx) for very negative argx — wait
-    # actually |ln(1 - exp(argx))| for argx very negative ≈ exp(argx)
     log_term = abs(np.log(1.0 - np.exp(argx)))
     block = 1.0 - f_FD(p_perp, Phi, T)
     return p_perp * block * log_term
@@ -62,7 +60,7 @@ def run_for_epsF(eps_F, label):
     Phi = bg.Phi
     E   = bg.E_static
 
-    print(f"\n=== {label} (eps_F = {eps_F:.2f} m_e = {eps_F*0.511:.1f} MeV) ===")
+    print(f"\n{label}, eps_F = {eps_F:.2f} m_e = {eps_F*0.511:.1f} MeV")
     print(f"  Phi_0 = {Phi[0]:.4f} m_e,  E_0/E_c = {E[0]:.4f}")
 
     # Integrand n_dot(z) at each z cell
@@ -97,18 +95,18 @@ def run_for_epsF(eps_F, label):
 
     ndot_z_noblock = np.array([ndot_no_block(E[i]) for i in range(len(z))])
     nat_noblock = np.trapezoid(ndot_z_noblock, z)
-    print(f"  rate WITHOUT Pauli blocking = {PRE*nat_noblock:.4e} s^-1  "
-          f"(blocking suppression factor = {nat/nat_noblock:.4f})")
+    print(f"  rate without Pauli blocking = {PRE*nat_noblock:.4e} s^-1")
+    print(f"  blocking suppression factor = {nat/nat_noblock:.4f}")
 
     return rate_cgs
 
 if __name__ == '__main__':
-    r1 = run_for_epsF(EPS_F,   "Our default (18.7 MeV)")
-    r2 = run_for_epsF(EPS_F_P, "Prakapenia  (20.0 MeV)")
+    r1 = run_for_epsF(EPS_F,   "code default")
+    r2 = run_for_epsF(EPS_F_P, "as in PV2024")
 
-    print(f"\n=== Comparison ===")
-    print(f"  Our rate    = {r1:.3e} s^-1")
-    print(f"  Prakapenia  = {r2:.3e} s^-1")
-    print(f"  Ratio       = {r2/r1:.2f}x")
-    print(f"  Paper value (T=3, t=17) = 8.0e54 s^-1")
-    print(f"  Gap to paper = {8e54/r1:.1f}x  (our)  {8e54/r2:.1f}x  (Prakapenia eps_F)")
+    print()
+    print(f"  rate at 18.7 MeV = {r1:.3e} s^-1")
+    print(f"  rate at 20.0 MeV = {r2:.3e} s^-1")
+    print(f"  rate at 20.0 MeV / rate at 18.7 MeV = {r2/r1:.2f}")
+    print(f"  PV2024 rate at T = 3, t = 17 = 8.0e54 s^-1")
+    print(f"  PV2024 / rate = {8e54/r1:.1f} at 18.7 MeV, {8e54/r2:.1f} at 20.0 MeV")

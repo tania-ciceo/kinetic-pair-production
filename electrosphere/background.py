@@ -127,8 +127,7 @@ def build_background(T: float, eps_F: float, z_max: float, Nz: int,
     n_e_static = ne_of_Phi(Phi, T)
     p = np.linspace(-p_max, p_max, Np)
     
-    # p_perp is from 0 to p_perp_max (Wait, we can just use linear spacing, or log)
-    # The paper says d^3p integration. We can just use linearly spaced p_perp
+    # linearly spaced transverse momenta from 0 to p_perp_max
     p_perp = np.linspace(0.0, p_perp_max, Np_perp)
     
     F_minus_static, dF = compute_F_minus_static(p, p_perp, Phi, T)

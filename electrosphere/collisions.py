@@ -44,7 +44,7 @@ def make_rta_collision(sim, tau_scale: float = 1.0, verbose: bool = True):
     tau_scale : float
         Multiplies tau (so divides the collision rate). 1.0 = physical Thomson
         estimate; >1 weaker collisions (longer tau); <1 stronger. Use it for the
-        tau-scan and to calibrate against the paper's tau(surface).
+        tau-scan.
 
     Returns
     -------
@@ -65,10 +65,9 @@ def make_rta_collision(sim, tau_scale: float = 1.0, verbose: bool = True):
     if verbose:
         tau_surf = (1.0 / nu_z[0]) if nu_z[0] > 0 else np.inf
         tau_mid = (1.0 / nu_z[len(nu_z)//8]) if nu_z[len(nu_z)//8] > 0 else np.inf
-        print(f'  RTA collisions ON: tau_scale={tau_scale:g}; '
-              f'tau(surface)={tau_surf:.2f} tau_C, '
-              f'tau(z~zmax/8)={tau_mid:.1f} tau_C  '
-              f'(electrons -> static sea, positrons -> 0)')
+        print(f'  relaxation-time collisions, tau_scale = {tau_scale:g}, '
+              f'tau(surface) = {tau_surf:.2f} tau_C, '
+              f'tau(z_max/8) = {tau_mid:.1f} tau_C')
 
     def collision_op(s, _dt):
         # electrons: f <- decay*f + (1-decay)*f0,  f0 = F_minus_static  (in place)

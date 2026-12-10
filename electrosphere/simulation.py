@@ -24,8 +24,8 @@ class SimulationConfig:
     Nz:    int   = 100
     Np:    int   = 150
     Np_perp: int = 15
-    z_max: float = 20.0          # was 12.0 -- inflated field reaches ~10 lambda_C,
-                                 # so the outflow edge must sit well beyond that.
+    z_max: float = 20.0          # the field can extend to ~10 lambda_C, so the
+                                 # outflow edge must sit well beyond that.
     p_max: float = 60.0
     p_perp_max: float = 8.0
     T:     float = 3.0
@@ -36,7 +36,7 @@ class SimulationConfig:
     nu_z:    float = 0.0
     nu_p:    float = 0.0
     clamp:   bool  = True        # clip F_+ , F_- to [0,1] each step (spline guard)
-    full_vz: bool  = True        # v_z = p_z/sqrt(p_z^2+p_perp^2+1) (paper Eq.19).
+    full_vz: bool  = True        # v_z = p_z/sqrt(p_z^2+p_perp^2+1) (Prakapenia & Vereshchagin 2024, Eq. 19).
                                  # False -> reduced p_z/sqrt(p_z^2+1).
     bc_z0:   str   = 'bath'      # electron z=0 boundary:
                                  #  'bath'     = interior reservoir injects f^(0)(0);
@@ -46,16 +46,16 @@ class SimulationConfig:
     seed_outflow: bool = False   # off-equilibrium seed: zero the *incoming* unbound
                                  # electrons (H = eps - Phi(z) >= 1 AND p_z < 0) in the
                                  # INITIAL F_minus only. Displaces the system from the
-    source_boost: float = 1.0  # diagnostic: multiply the Schwinger pair-creation rate
-    # by this factor (1.0 = physical). Tests whether a higher
-    # rate, such as the one reported by Prakapenia and Vereshchagin
-    # (2024), drives the field inflation with the spline scheme.
                                  # stationary fixed point so the electrosphere can inflate.
+    source_boost: float = 1.0    # diagnostic: multiply the Schwinger pair-creation rate
+                                 # by this factor (1.0 = physical). Tests whether a higher
+                                 # rate, such as the one reported by Prakapenia and
+                                 # Vereshchagin (2024), drives the field inflation with
+                                 # the spline scheme.
     scheme_z: str = 'spline'     # z-advection: 'spline' (cubic semi-Lagrangian,
                                  # O(dx^4), diffusion-free) or 'upwind' (first-order,
                                  # diffusive -- emulates a low-order scheme).
-    scheme_p: str = 'spline'     # p_z-advection: 'spline' or 'upwind'. Prakapenia and
-                                 # Vereshchagin (2024) use first-order upwind on dp~4.
+    scheme_p: str = 'spline'     # p_z-advection: 'spline' or 'upwind'.
 
 @dataclass
 class SimulationHistory:
@@ -74,7 +74,7 @@ class Simulation:
         self.cfg = cfg
         self.verbose = verbose
         if verbose:
-            print(f'Building background (Nz={cfg.Nz}, Np={cfg.Np}, Np_perp={cfg.Np_perp})...')
+            print(f'building background, Nz = {cfg.Nz}, Np = {cfg.Np}, Np_perp = {cfg.Np_perp}')
         t0 = time.time()
         self.bg: Background = build_background(
             T=cfg.T, eps_F=cfg.eps_F,
@@ -84,7 +84,7 @@ class Simulation:
         )
         if verbose:
             print(f'  Phi_0 = {self.bg.Phi[0]:.4f}, E_0/E_c = {self.bg.E_static[0]:.4f}')
-            print(f'  ... background done in {time.time()-t0:.1f} s')
+            print(f'  background built in {time.time()-t0:.1f} s')
 
         Nz, Np, Np_perp = cfg.Nz, cfg.Np, cfg.Np_perp
 
@@ -110,8 +110,8 @@ class Simulation:
         w_z[0] *= 0.5
         w_z[-1] *= 0.5
 
-        # ---- Device state ----
-        # F_minus is now the FULL electron distribution, initialised to the
+        # device state
+        # F_minus is the full electron distribution, initialised to the
         # static Fermi sea.  F_plus (positrons) starts empty.
         self.d_F_plus  = cp.zeros((Nz, Np, Np_perp), dtype=cp.float64)
         self.d_F_minus = cp.asarray(self.bg.F_minus_static).copy()
@@ -137,8 +137,8 @@ class Simulation:
             self.d_F_minus = cp.asarray(np.ascontiguousarray(_f))
             if verbose:
                 _n = float(_mask.sum())
-                print(f'  seed_outflow ON: zeroed incoming-unbound electrons '
-                      f'({100.0*_n/_mask.size:.1f}% of phase-space cells)')
+                print(f'  seed_outflow, incoming unbound electrons removed from '
+                      f'{100.0*_n/_mask.size:.1f}% of the phase-space cells')
 
         # Static sea kept around only for: (a) the Ampere current-artifact
         # cancellation, (b) the z=0 thermal-bath inflow value.
@@ -146,8 +146,8 @@ class Simulation:
         self.d_E_static       = cp.asarray(self.bg.E_static)
         # full v_z(p_z,p_perp) = p_z / sqrt(p_z^2 + p_perp^2 + 1) as a 2-D
         # (Np, Np_perp) array, used by BOTH the z-advection and the Ampere
-        # current. This is the form in Prakapenia & Vereshchagin (2024, Eq.19);
-        # the old reduced form p_z/sqrt(p_z^2+1) overestimates the streaming
+        # current. This is the form in Prakapenia & Vereshchagin (2024, Eq.19).
+        # The reduced form p_z/sqrt(p_z^2+1) would overestimate the streaming
         # speed of the high-p_perp background electrons that drive the inflation.
         # cfg.full_vz=False reverts to the reduced form for comparison.
         _p  = self.bg.p
@@ -168,10 +168,6 @@ class Simulation:
         self.d_w_pz           = cp.asarray(w_pz)
         self.d_w_perp         = cp.asarray(w_perp)
         self.d_w_z            = cp.asarray(w_z)
-
-        # Specular reflection at z=0 handles the interior boundary now; no bath
-        # arrays needed.  Electrons reflect (specular=True), positrons are
-        # absorbed (specular=False).
 
         # Spline workspaces
         self.d_z_y   = cp.empty((Np, Np_perp, Nz), dtype=cp.float64)
@@ -203,7 +199,7 @@ class Simulation:
 
     def _zadv(self, F, bc_mode):
         """z-advection (half step), dispatched by cfg.scheme_z.
-        spline -> cubic semi-Lagrangian (diffusion-free, original).
+        spline -> cubic semi-Lagrangian (diffusion-free, default).
         upwind -> first-order upwind (diffusive)."""
         dz = self.bg.z[1] - self.bg.z[0]
         if getattr(self.cfg, 'scheme_z', 'spline') == 'upwind':
@@ -289,15 +285,15 @@ class Simulation:
                 self._record(keep_snapshots)
                 t_next = self.t
                 if verbose and time.time() - last_print > 2.0:
-                    print(f'  t = {self.t:.3f}/{t_end:.3f},  '
-                          f'rate = {self.history.rate[-1]:.3e} s^-1,  '
-                          f'peakE/E_c = {self.history.peakE[-1]:.2f}')
+                    print(f'  t = {self.t:.3f} of {t_end:.3f}, '
+                          f'rate = {self.history.rate[-1]:.3e} s^-1, '
+                          f'peak |E|/E_c = {self.history.peakE[-1]:.2f}')
                     last_print = time.time()
 
         if self.t > self.history.t[-1]:
             self._record(keep_snapshots)
         if verbose:
-            print(f'  done.  {n_steps} steps,  t = {self.t:.3f}')
+            print(f'  finished, {n_steps} steps, t = {self.t:.3f}')
         return self.history
 
     def _record(self, keep_snapshots: bool):

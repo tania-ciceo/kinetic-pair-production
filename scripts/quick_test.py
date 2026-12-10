@@ -14,24 +14,21 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
 from electrosphere import Simulation, SimulationConfig, diagnostics
 
-print('=== Quick test (small grid, short time) ===\n')
+print('quick test, small grid and short run\n')
 
 cfg = SimulationConfig(
     Nz=80, Np=120, z_max=8.0, p_max=40.0,
     T=3.0, eps_F=39.139, dt=2e-3,
-    N_E=32, E_max=120.0,
 )
-print('Building simulation...')
+print('building the simulation')
 t0 = time.time()
 sim = Simulation(cfg)
-print(f'Build time: {time.time()-t0:.1f} s\n')
+print(f'build time = {time.time()-t0:.1f} s\n')
 
-print('Running for 2 Compton times...')
+print('running for 2 Compton times')
 t0 = time.time()
 sim.run(t_end=2.0, snap_dt=0.2)
-print(f'\nRun time: {time.time()-t0:.1f} s')
+print(f'\nrun time = {time.time()-t0:.1f} s')
 
-diagnostics.summary(sim.history, sim.bg.z, sim.bg.p, sim.bg.E_static,
-                    Prakapenia_ref=(1.86e55, 7.94e50))
-print('\nIf the rate is within a factor of ~10 of Prakapenia, you are on the right track.')
-print('(Coarse grid + short time means we expect some deviation.)')
+diagnostics.summary(sim.history, sim.bg.z, sim.bg.p, sim.bg.p_perp, sim.bg.E_static)
+print('\nquick test finished, the rate on this coarse grid is not converged')

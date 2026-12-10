@@ -1,3 +1,3 @@
-numpy
-scipy
-cupy-cuda12x    # match your CUDA version, e.g. cupy-cuda11x for CUDA 11
+numpy==2.5.4
+scipy==1.18.1
+cupy-cuda12x==14.2.0    # CUDA 12 build, use cupy-cuda13x==14.2.0 for CUDA 13

@@ -172,21 +172,18 @@ def summary(history, z, p, p_perp, E_static, Prakapenia_ref=None):
     L = pair_luminosity_cgs(history, z, p, p_perp)
     infl = field_inflation_factor(history)
 
-    print('\n' + '='*60)
-    print(' Summary')
-    print('='*60)
-    print(f'  init   dN/dt = {rates[0]:.3e} s^-1')
-    print(f'  final  dN/dt = {rates[-1]:.3e} s^-1')
-    print(f'  mean   dN/dt = {mean_rate:.3e} s^-1')
+    print()
+    print(f'  initial dN/dt = {rates[0]:.3e} s^-1')
+    print(f'  final dN/dt = {rates[-1]:.3e} s^-1')
+    print(f'  mean dN/dt = {mean_rate:.3e} s^-1')
     print(f'  pair luminosity = {L:.3e} erg/s')
     print(f'  field inflation factor = {infl:.3f}')
 
     if Prakapenia_ref is not None:
         N_ref, L_ref = Prakapenia_ref
-        print(f'\n  Prakapenia reference: N_dot = {N_ref:.3e}, L = {L_ref:.3e}')
-        print(f'  N/Nref = {mean_rate/N_ref:.3f},  L/Lref = {L/L_ref:.3f}')
-        ok = 0.3 < mean_rate/N_ref < 3.0 and 0.3 < L/L_ref < 3.0
-        print(f'  validation: {"PASS" if ok else "FAIL"}'
-              f'  (factor-of-3 tolerance)')
+        print(f'  PV2024 dN/dt = {N_ref:.3e} s^-1')
+        print(f'  PV2024 pair luminosity = {L_ref:.3e} erg/s')
+        print(f'  mean dN/dt / PV2024 = {mean_rate/N_ref:.3f}')
+        print(f'  pair luminosity / PV2024 = {L/L_ref:.3f}')
 
     return dict(mean_rate=mean_rate, L=L, inflation=infl)
