@@ -44,6 +44,12 @@ The `data` folder holds the outputs behind the figures and Table 1 of the articl
 | `evolved_sweep.npz` | rate at t = 17 versus the number of longitudinal momentum points, with the power-law fits (groups C and D) |
 | `static_rate_vs_T.npz` | static rate and surface field as functions of T, and the rate without Pauli blocking |
 
+The inflation factor of Table 1, the field energy over z < 30 at t = 17 divided by that of the static field, follows from the production runs with
+
+```
+python scripts/inflation_factor.py data/run_T3_z120.npz data/run_T6_z120.npz data/run_T7_z120.npz data/run_T9_z120.npz
+```
+
 ## Citation
 
 If you use this code, please cite the article

@@ -25,6 +25,7 @@ import sys
 import numpy as np
 
 PV24_FACTOR = {1.5: None, 3.0: 3.0, 5.0: None, 7.0: 7.0, 9.0: None}
+Z_WINDOW = 30.0   # pair creation region used for the inflation factor of the article
 
 
 def trap_w(x):
@@ -83,7 +84,7 @@ def analyze(fn):
     print("\nfield energy history")
     Es, ts = d['E_snapshots'], d['t']
     E_final = E_static
-    infl = float('nan')
+    infl = infl_full = float('nan')
     if Es.size and Es.ndim == 2:
         ints = (Es**2 * w_z[None, :]).sum(axis=1)
         i0 = ints[0] if ints[0] else 1.0
@@ -93,8 +94,12 @@ def analyze(fn):
             oc = z[m].max() if m.any() else 0.0
             print(f"   {ts[k]:6.2f} {ints[k]:11.4f} {ints[k]/i0:8.3f} "
                   f"{np.abs(Es[k]).max():9.3f} {oc:11.3f}")
-        infl = ints[-1] / i0
-        print(f"   inflation factor (last/first) = {infl:.3f}{tgt_s}")
+        win = z <= Z_WINDOW
+        iw = (Es[:, win]**2 * trap_w(z[win])[None, :]).sum(axis=1)
+        infl = iw[-1] / iw[0] if iw[0] else float('nan')
+        infl_full = ints[-1] / i0
+        print(f"   inflation factor, z < {Z_WINDOW:g} (last/first) = {infl:.3f}")
+        print(f"   full domain, grows with z_max (last/first) = {infl_full:.3f}{tgt_s}")
         E_final = Es[-1]
     else:
         print("   no field snapshots saved")
@@ -159,7 +164,7 @@ def analyze(fn):
         if n_pos is not None:
             line += f" {n_pos[j]:12.3e}"
         print(line)
-    return infl
+    return infl, infl_full
 
 
 def main():
@@ -174,9 +179,9 @@ def main():
             print(f"\nError in {fn}: {e}")
     if len(results) > 1:
         print("\ninflation factor by file")
-        print(f"   {'file':<28} {'inflation factor':>18}")
-        for fn, v in results.items():
-            print(f"   {fn:<28} {v:18.3f}")
+        print(f"   {'file':<28} {'z < ' + format(Z_WINDOW, 'g'):>10} {'full domain':>12}")
+        for fn, (win, full) in results.items():
+            print(f"   {fn:<28} {win:10.3f} {full:12.3f}")
     print()
 
 

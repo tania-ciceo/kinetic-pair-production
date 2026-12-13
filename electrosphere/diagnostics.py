@@ -14,6 +14,7 @@ except ImportError:
 
 
 M_E_ERG = 8.1871057769e-7
+Z_WINDOW = 30.0   # pair creation region used for the inflation factor of the article
 
 
 def positron_density(history, z, p, p_perp):
@@ -77,8 +78,23 @@ def pair_luminosity_cgs(history, z, p, p_perp) -> float:
     return float(np.trapezoid(L_t, t) / (t[-1] - t[0]))
 
 
-def field_inflation_factor(history) -> float:
-    """Max |E| over time, divided by initial max |E|."""
+def field_energy_ratio(E, E_static, z, z_window=None) -> float:
+    """Field energy inflation factor, the integral of E^2 dz for the field E
+    divided by the same integral for the static field. With z_window the
+    integrals run over z <= z_window only. The article quotes z_window = 30,
+    the pair creation region, because the full domain value grows with z_max
+    through the uniform residual field beyond the positron front."""
+    z = np.asarray(z, dtype=float)
+    m = np.ones(z.shape, dtype=bool) if z_window is None else z <= z_window
+    den = float(np.trapezoid(np.asarray(E_static)[m]**2, z[m]))
+    num = float(np.trapezoid(np.asarray(E)[m]**2, z[m]))
+    return num / den if den > 0 else float('nan')
+
+
+def peak_field_ratio(history) -> float:
+    """Largest |E| reached during the run divided by the initial peak |E|.
+    It follows transient changes of the surface field and is not the field
+    energy inflation factor of the article (see field_energy_ratio)."""
     Es = np.array(history.E_snapshots)
     if Es.shape[0] == 0:
         return 1.0
@@ -120,7 +136,7 @@ def make_plots(history, z, p, p_perp, E_static, outdir: str = './plots',
                label='initial peak')
     ax.set_xlabel(r'$t\;[\hbar/(m_e c^2)]$')
     ax.set_ylabel(r'$\max_z |E|/E_c$')
-    ax.set_title('Field inflation' + title_T)
+    ax.set_title('Peak field' + title_T)
     ax.grid(alpha=0.3); ax.legend()
     fig.tight_layout()
     fig.savefig(os.path.join(outdir, '2_peakE.png'), dpi=140)
@@ -170,14 +186,22 @@ def summary(history, z, p, p_perp, E_static, Prakapenia_ref=None):
     mean_rate = (float(np.trapezoid(rates, t)) / (t[-1] - t[0])
                  if t.size > 1 else float(rates[0]))
     L = pair_luminosity_cgs(history, z, p, p_perp)
-    infl = field_inflation_factor(history)
+    Es = np.array(history.E_snapshots)
+    if Es.ndim == 2 and Es.shape[0] > 0:
+        infl = field_energy_ratio(Es[-1], E_static, z, z_window=Z_WINDOW)
+        infl_full = field_energy_ratio(Es[-1], E_static, z)
+    else:
+        infl = infl_full = float('nan')
+    peak = peak_field_ratio(history)
 
     print()
     print(f'  initial dN/dt = {rates[0]:.3e} s^-1')
     print(f'  final dN/dt = {rates[-1]:.3e} s^-1')
     print(f'  mean dN/dt = {mean_rate:.3e} s^-1')
     print(f'  pair luminosity = {L:.3e} erg/s')
-    print(f'  field inflation factor = {infl:.3f}')
+    print(f'  field energy inflation, z < {Z_WINDOW:g} = {infl:.3f}')
+    print(f'  field energy inflation, full domain = {infl_full:.3f}')
+    print(f'  peak field ratio = {peak:.3f}')
 
     if Prakapenia_ref is not None:
         N_ref, L_ref = Prakapenia_ref
@@ -186,4 +210,5 @@ def summary(history, z, p, p_perp, E_static, Prakapenia_ref=None):
         print(f'  mean dN/dt / PV2024 = {mean_rate/N_ref:.3f}')
         print(f'  pair luminosity / PV2024 = {L/L_ref:.3f}')
 
-    return dict(mean_rate=mean_rate, L=L, inflation=infl)
+    return dict(mean_rate=mean_rate, L=L, inflation=infl,
+                inflation_full=infl_full, peak_field_ratio=peak)
